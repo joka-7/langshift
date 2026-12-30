@@ -9,7 +9,7 @@ name = "langshift"
 # Python is the package (repo_translator/); the web UI frontend is React + TS.
 languages  = ["python", "typescript"]
 frameworks = ["react"]
-practices  = ["testing", "git-commits", "security", "architecture", "documentation"]
+practices  = ["coding", "testing", "git-commits", "security", "architecture", "documentation", "verification"]
 
 [tools]
 targets = ["claude", "cursor", "gemini", "copilot"]

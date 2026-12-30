@@ -52,7 +52,7 @@ not the copies). The parts that come up most:
   shouldn't break tests.
 - **Docs change in the same commit as the behavior they describe.**
 - Generated regions (`<!-- BEGIN GENERATED … -->`) are never hand-edited.
-  Refresh them with `python .ai/skills/repo_tree/gen_tree.py --project . --check`
+  Refresh them with `python .ai/skills/repo-tree/gen_tree.py --project . --check`
   to see drift, then re-run without `--check` to fix it. CI fails on drift.
 
 ## Adding a language
