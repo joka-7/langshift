@@ -406,21 +406,22 @@ langshift/
 ├── .github/
 ├── .idea/
 ├── docs/
-├── frontend/           # React + Vite + TypeScript web UI, talking to repo_translator/webui's API
-├── repo_translator/    # The CLI/agent package — providers, offline mode, report generation
-├── tests/              # Pytest suite for repo_translator (agent, CLI, providers, offline mode)
-├── .ai                 # Ogen-ai submodule — the shared source of rules, skills and the ai-sync…
+├── frontend/            # React + Vite + TypeScript web UI, talking to repo_translator/webui's API
+├── repo_translator/     # The CLI/agent package — providers, offline mode, report generation
+├── tests/               # Pytest suite for repo_translator (agent, CLI, providers, offline mode)
+├── .ai                  # Ogen-ai submodule — the shared source of rules, skills and the ai-sync…
+├── .ai-sync-state.json  # Which generated files ai-sync owns, so a re-run never overwrites a…
 ├── .gitignore
 ├── .gitmodules
-├── AGENTS.md           # The compiled coding rules every AI assistant reads — generated, do not…
-├── CLAUDE.md           # Claude Code's copy of AGENTS.md (generated)
-├── CONTRIBUTING.md     # Setup, the exact checks CI runs, and the house rules for a PR
-├── GEMINI.md           # Gemini CLI's copy of AGENTS.md (generated)
-├── LICENSE             # MIT — the licence pyproject.toml's [project] table declares
-├── README.md           # Langshift 🔄
-├── SECURITY.md         # Threat model (it executes generated code) and how to report a vulnerability
-├── ai-config.local.md  # Project-specific rules appended verbatim to the generated AGENTS.md
-├── ai-config.toml      # Which rule fragments and target tools ai-sync compiles for this repo
+├── AGENTS.md            # The compiled coding rules every AI assistant reads — generated, do not…
+├── CLAUDE.md            # Claude Code's copy of AGENTS.md (generated)
+├── CONTRIBUTING.md      # Setup, the exact checks CI runs, and the house rules for a PR
+├── GEMINI.md            # Gemini CLI's copy of AGENTS.md (generated)
+├── LICENSE              # MIT — the licence pyproject.toml's [project] table declares
+├── README.md            # Langshift 🔄
+├── SECURITY.md          # Threat model (it executes generated code) and how to report a vulnerability
+├── ai-config.local.md   # Project-specific rules appended verbatim to the generated AGENTS.md
+├── ai-config.toml       # Which rule fragments and target tools ai-sync compiles for this repo
 ├── pyproject.toml
 └── uv.lock
 ```
@@ -429,8 +430,8 @@ langshift/
 Full annotated tree, every file: [`docs/STRUCTURE.md`](docs/STRUCTURE.md). Generated —
 regenerate after adding/renaming a file with:
 ```bash
-python .ai/skills/repo_tree/gen_tree.py --project . --output docs/STRUCTURE.md
-python .ai/skills/repo_tree/gen_tree.py --project . --output README.md --max-depth 1
+python .ai/skills/repo-tree/gen_tree.py --project . --output docs/STRUCTURE.md
+python .ai/skills/repo-tree/gen_tree.py --project . --output README.md --max-depth 1
 ```
 
 ---

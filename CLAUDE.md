@@ -42,7 +42,11 @@
 - Async: don't mix blocking I/O into `async` code paths. No `time.sleep` in coroutines; use `asyncio.sleep`. Don't create fire-and-forget tasks without holding a reference.
 - Prefer comprehensions and generators over manual accumulation loops; prefer generators for large/streamed data.
 - Structure: keep business logic out of I/O/framework layers. Pure functions where feasible for testability.
+- Logging: stdlib `logging` only — never `print` in library/service code. One `logger = logging.getLogger(__name__)` per module; libraries attach only a `NullHandler`, and only the application entry point configures handlers/levels (`logging.config.dictConfig`). F-strings in log calls are fine (`logger.info(f"x {x}")`) — enforce with ruff `T20` (no `print`) and `LOG`, keep `G004` off; just don't build expensive strings in hot `DEBUG` paths. `logger.exception(...)` inside `except` to keep the traceback; pass context via `extra=` / `contextvars` + a `Filter`, and emit JSON in production (`python-json-logger` or `structlog` wrapping stdlib). Never log secrets or PII.
 - Tooling baseline: `ruff` (lint + format), `mypy`/`pyright`, `pytest`. Assume these run in CI; write code that passes them.
+- Idioms: `enumerate()`/`zip()`/`.items()` over index loops; truthiness (`if not items:`) never `== True`; context managers for anything needing cleanup; `@functools.wraps` on decorators; `@dataclass(frozen=True)` for events/DTOs; properties for validated/computed attributes. No `import *`; imports stdlib → third-party → local. Don't shadow builtins (`list`, `str`, `type`) or use `l`/`O`/`I` as names. Naming: `snake_case` functions/variables, `CapWords` classes and exceptions, `UPPER_SNAKE_CASE` constants.
+- Concurrency model: `asyncio` for I/O-bound with async-native libraries (`httpx`, `asyncpg`); `ThreadPoolExecutor` for I/O-bound with sync-only libraries; `ProcessPoolExecutor` or a background worker for CPU-bound. One blocking call (`requests`, a sync DB driver) inside `async def` stalls every coroutine. Run independent awaitables with `asyncio.gather`.
+- Config: validated at startup with `pydantic.BaseSettings` (secrets manager > env > `.env` > defaults); fail fast on a missing value.
 
 ## TypeScript
 
@@ -54,7 +58,12 @@
 - Errors: custom classes extending `Error` so `instanceof` works; never throw strings. For expected failures, prefer a typed `Result`/discriminated-union return over throwing.
 - Prefer immutable transformations (`map`/`filter`/`reduce`, spread) over in-place mutation.
 - Keep types close to where they're used; export shared contracts from a dedicated module. Don't over-abstract with deep generics unless it removes real duplication.
+- Logging: a structured logger (`pino` or `winston`) behind a thin project interface — never `console.log` in service/library code. Log objects, not interpolated strings (`log.info({ orderId }, "msg")`), pass errors as `err` so the stack serializes, child loggers for request context, redact secrets via the logger's redaction config. Never log secrets or PII.
 - Baseline tooling: `tsc --noEmit`, ESLint (typescript-eslint strict), Prettier.
+- Idioms: type guards (`x is Foo`) and `switch` on a `kind`/`status` tag with an exhaustiveness check; `?.` and `??` (not `||`, which also swallows `0` and `""`); utility types (`Partial`, `Pick`, `Omit`, `Record`) over hand-duplicated shapes; generics over `any`. `readonly` is compile-time only — pair with `Object.freeze()` where a runtime guarantee matters.
+- Naming: `camelCase` variables/functions, `PascalCase` types/classes/interfaces with no `I` prefix, `kebab-case.ts` files; pick one constants style and apply it everywhere. Imports built-ins → third-party → local.
+- Async: `async`/`await` is sugar over `Promise` on one event loop. `Promise.all` fails fast; `Promise.allSettled` when partial failure is acceptable. CPU-heavy work goes to `worker_threads`/Web Workers — a synchronous loop blocks all I/O callbacks. Background jobs via a queue (BullMQ), not in the request handler.
+- Validate external input at the edge with a schema (Zod) before it becomes a typed value.
 
 ## React
 
@@ -68,6 +77,16 @@
 - Accessibility is not optional: semantic elements, labels, focus management for interactive UI.
 - With TypeScript: type props explicitly, avoid `React.FC`, no `any` on event handlers.
 
+## Coding principles
+
+- Six principles, in priority order of what to check in review: **Beautiful** (declarative over imperative — state intent, let the language or library do the work), **Readable** (typed structures over loosely-typed maps accessed by string key), **Explicit** (dependencies and config are visible and passed in, never inferred from globals), **Simple** (the simplest thing that works; prefer built-ins over reimplementation), **Scalable** (don't block callers on slow work), **Consistent** (100% consistent beats "slightly better" and inconsistent).
+- Separate contract from implementation: business logic depends on an interface/abstract class/trait, never a concrete class. That is what makes swapping implementations and testing with fakes cheap.
+- Name for usage, not internal detail (`getUserDetails`, not `getUserAsList`). Casing is per-language; the universal rule is one convention per category (variables, functions, types, constants), applied everywhere.
+- Avoid: ambiguous characters (`l`, `O`, `I`), unclear single letters outside tight scopes, redundant type suffixes (`user_list`, `config_dict`) when a type already says it, and shadowing built-ins.
+- Formatting is enforced by an autoformatter in CI, never by review nitpicks. Imports are grouped standard library → third-party → local.
+- Document public APIs at their declaration; comments explain *why*, never *what*.
+- Full language-specific idioms and worked examples: the `engineering-guides` skill.
+
 ## Testing
 
 - Test behavior and contracts, not implementation details. A refactor that preserves behavior shouldn't break tests.
@@ -78,6 +97,14 @@
 - Prefer real objects over mocks; mock only at true I/O boundaries. Over-mocked tests test the mocks.
 - Every bug fix starts with a failing test that reproduces it.
 - Keep fixtures minimal and local; a reader should understand a test without scrolling elsewhere.
+- Isolation is by design, not tooling: take dependencies as constructor/parameter arguments so a test passes a fake with no patching. Runtime patching (`unittest.mock.patch`, `vi.mock`) is an escape hatch for code you can't inject into — patch where the name is *used*, not where it's defined.
+- Hard to test means badly designed: needing a real DB/network → inject it; one huge test → split the unit (SRP); can't observe the result → return values instead of hidden side-effects.
+- Know the doubles: dummy (placeholder), stub (canned answers), fake (working simplified implementation), mock (records and verifies calls), spy (real implementation that records). Prefer fakes and stubs; assert on mock calls only at true I/O boundaries.
+- Floats compare with an explicit tolerance (`pytest.approx`, `toBeCloseTo`, `EXPECT_NEAR`), never raw equality. Exception tests assert the type and message.
+- Fixtures set up and tear down even on failure; default scope is per-test, widen only for genuinely expensive setup.
+- Pyramid: many fast unit tests → fewer integration tests against a real, disposable DB (Testcontainers) → sparse end-to-end tests on critical paths, run against staging and never prod, on a slower CI schedule. Don't test concurrency with sleeps; wait on a real synchronization primitive with a bounded timeout.
+- Coverage measures how much ran, not how well it was checked. Target roughly 85–95%, not a fragile 100%.
+- New features go RED (failing test against the contract) → GREEN (implement) → refactor.
 
 ## Commits & PRs
 
@@ -95,6 +122,10 @@
 - Don't roll your own crypto or auth. Use vetted libraries; use the platform's password hashing (argon2/bcrypt), not fast hashes.
 - Fail closed: on an auth/permission check error, deny.
 - Keep dependencies patched; flag known-vulnerable versions rather than pinning to them.
+- Authentication (who are you: session or JWT) and authorization (what may you do: RBAC/ABAC) are separate checks, both enforced at the boundary — never trusted from the client. TLS everywhere; rate-limit public and auth endpoints.
+- Treat the OWASP Top 10 as a design checklist, not a post-hoc audit. Scan dependencies in CI (`npm audit`, `pip-audit`, Trivy, or the ecosystem equivalent).
+- In memory-unsafe languages, memory safety is part of the security surface: RAII/smart pointers and sanitizers in CI are not optional.
+- Plaintext secrets (passwords) are hashed in the service layer and the plaintext discarded; only the hash is persisted.
 
 ## Architecture (HLD/LLD)
 
@@ -122,6 +153,13 @@
 - Offload slow or non-request-critical work to a background queue; the handler returns
   immediately. Background tasks: pass IDs not objects, idempotent by design, retries with
   backoff and a dead-letter path.
+- Apply the six principles at system scale: *Beautiful* (declarative registration — a new handler is one entry), *Explicit* (one composition root; no auto-wiring magic to trace), *Readable* (domain-driven names and typed schemas, not untyped maps), *Simple* (start as a monolith, split only on real need — YAGNI), *Scalable* (slow work leaves the request path), *Consistent* (one path style, one response envelope, one error shape everywhere).
+- Integration patterns: **Adapter** wraps every third-party SDK behind your own interface — only the adapter imports the vendor library. **Facade** hides a multi-service subsystem behind one method. **Immutable events** (`frozen`/`readonly`/`const`) cross boundaries.
+- Anti-patterns to refuse: God Object, Spaghetti Code, Lava Flow (dead code nobody dares remove), Boat Anchor (code kept "in case").
+- Log levels: `DEBUG` (dev only) → `INFO` (routine) → `WARNING` (recoverable) → `ERROR` (alertable failure). Logs go to stdout and an aggregator. Logging alone isn't observability: add RED-method metrics (rate, errors, duration), tracing (OpenTelemetry), and separate liveness and readiness health checks.
+- CI/CD order: lint/type-check → unit tests → build → integration tests → staging → smoke/E2E → promote. Containers run non-root from pinned base images. Schema changes use expand–contract for zero-downtime deploys.
+- Design for testability up front: DI + separation of concerns + adapters make code testable by construction. Data crossing the edge is validated by schema before the service layer sees it.
+- Full explanations, per-language detail (Python, TypeScript, C++) and worked code: the `engineering-guides` skill.
 
 ## Documentation
 
@@ -145,6 +183,24 @@
   reader can't tell is fabricated.
 - Update docs in the same commit as the behavior they describe. A doc-only follow-up commit
   is a doc that will not get written.
+
+## Verification before done
+
+- Self-review confirms what you assumed; it does not substitute for actually running the
+  check. Before calling anything done, run the real command — tests, build, lint,
+  type-check — and look at its output. "The diff looks right" is not verification.
+- If the change is non-trivial (touches more than one file, a public contract, or logic you
+  didn't write), get an independent look before declaring it finished: a reviewer, a second
+  pass, or a subagent with no investment in your own assumptions — not another read-through
+  of the same reasoning that produced the change.
+- State exactly what you verified and how: the command run and its result, not "looks good"
+  or "should work." If a check couldn't run — no test for this path, no way to execute the
+  build here — say that explicitly instead of reporting success.
+- An objection or finding is only as good as the evidence behind it: cite the exact
+  `file:line` or command output it's based on. "This might be an issue" without a citation
+  isn't a finding, it's a guess.
+- Never mark something done with verification skipped, degraded, or incomplete unless you've
+  said so out loud. A silent skip is worse than an honest "I couldn't verify this."
 
 ## Project-specific
 
@@ -171,6 +227,8 @@ repo-translate --input ./my-repo --from ts --to python --run-tests  # also run t
 repo-translate --input ./my-ts-repo --from ts --to python --provider offline  # no API key needed
 repo-translate --input ./my-repo --from ts --to python --run  # execute translated code (off by default)
 repo-translate --input ./my-repo --from ts --to python --in-place  # write beside the sources
+repo-translate --input ./my-repo --from ts --mode comment  # add doc-comments, no translation
+repo-translate --input ./my-repo --from ts --mode diagram  # static/dynamic/HLD/LLD diagrams
 pytest         # full suite (unit + integration)
 pytest -m "not integration"   # fast lane only — mocked providers, no subprocesses/threads
 ruff check .   # lint
@@ -187,6 +245,8 @@ Multiple LLM providers are supported beyond Claude — see `repo_translator/prov
 repo_translator/
 ├── agent.py       — core logic: file collection, provider calls, auto-fix loop, test detection
 ├── manifest.py    — translates dependency files (package.json → requirements.txt etc.)
+├── diagram.py     — `--mode diagram`: repo-map-driven static/dynamic/HLD/LLD diagram
+│                    generation (mermaid + draw.io XML), own DiagramReport/DiagramResult
 ├── report.py      — TranslationReport dataclass, saves .json + .md summary
 ├── cli.py         — argparse CLI entry point
 ├── cpp_test_runner.py — runs translated C++ tests, via CMake+ctest when there's a
@@ -223,6 +283,7 @@ tests/
 ├── helpers.py       — shared provider doubles (MockProvider, CapturingProvider)
 ├── test_agent.py    — unit tests, mocked providers
 ├── test_manifest.py — unit tests, mocked providers
+├── test_diagram.py  — unit tests for diagram.py, mocked providers
 ├── test_offline.py  — unit tests for the offline ts→py transformer
 ├── test_cpp_offline.py — unit tests for the offline cpp/c→py transformer
 ├── test_cpp_test_runner.py — unit tests for cpp_test_runner.py (subprocess mocked)
@@ -283,6 +344,24 @@ pyproject.toml — package config, entry points: repo-translate = repo_translato
   (`--cross-file-context`, off by default), every prompt gets a read-only "repo map" of the
   other files' top-level symbols — see TODO #1 below — but there's still no state carried
   *between* file translations, just that one extra note per prompt.
+
+### Other modes (`--mode`)
+`translate_repo()`'s flow above is `--mode translate` (the default). Two more modes are reachable
+the same way, both working on the repo in its own language (`--from` only, no `--to`) and neither
+supported with `--provider offline` (its transformer registry is translation-pair-keyed):
+- **`--mode comment`** — same `translate_repo()` pipeline with `to_lang` forced equal to
+  `from_lang` and the manifest phase skipped; the prompt (`_translate_chunk(..., mode="comment")`)
+  asks for doc-comments on every class/function plus brief inline comments, not a language
+  change, so it's the caller's choice whether logic changed, not the model's — chunking, auto-run
+  verification, auto-fix retries, checkpoint/resume, and `--in-place` all apply unmodified, since
+  same-language means every extension/runner/test_runner lookup is unchanged.
+- **`--mode diagram`** — a separate, much shorter pipeline (`diagram.py`'s `generate_diagrams()`):
+  build one repo map for the whole run (`agent._build_repo_map()`, the same heuristic
+  `--cross-file-context` uses), then one provider call per diagram type in `DIAGRAM_TYPES`
+  (`static`/`dynamic`/`hld`/`lld` — narrow with `--diagram-types`) asking for a mermaid + draw.io
+  rendering, retried up to `provider.max_fix_attempts` on a response missing one of the required
+  sections. Writes `<output>/diagrams/<type>.md` + `<type>.drawio` per type; one type failing to
+  parse doesn't abort the others.
 
 ### Supported languages (13 total)
 typescript, javascript, python, java, go, rust, ruby, csharp, php, kotlin, swift, cpp, c

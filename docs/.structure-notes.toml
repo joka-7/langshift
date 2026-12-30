@@ -4,6 +4,7 @@
 # convention for the generator to read) and top-level orientation.
 
 [notes]
+".ai-sync-state.json" = "Which generated files ai-sync owns, so a re-run never overwrites a hand-edited one"
 "repo_translator" = "The CLI/agent package — providers, offline mode, report generation"
 "repo_translator/providers" = "One LLM provider adapter per file, behind a shared base interface"
 "repo_translator/webui" = "FastAPI backend for the web UI (run via `repo-translate-ui`)"

@@ -8,11 +8,15 @@ to refresh it, and never edit between the markers by hand.
 ```text
 langshift/
 ├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug.yml
+│   │   └── feature.yml
 │   ├── workflows/
 │   │   ├── ci.yml
 │   │   ├── security.yml
 │   │   └── translate.yml
-│   └── copilot-instructions.md            # Copilot's copy of AGENTS.md (generated)
+│   ├── copilot-instructions.md            # Copilot's copy of AGENTS.md (generated)
+│   └── dependabot.yml
 ├── .idea/
 │   └── runConfigurations/
 │       ├── Web_UI.xml
@@ -98,6 +102,7 @@ langshift/
 │   ├── agent.py                           # Reads files, translates via LLM provider, runs & fixes.
 │   ├── cli.py                             # Repo-translator CLI
 │   ├── cpp_test_runner.py                 # Compiles and runs C++ tests using CMake + ctest or direct compilation.
+│   ├── diagram.py                         # Analyzes a repo's structure via the same
 │   ├── manifest.py                        # Converts package.json / go.mod / Gemfile etc.
 │   └── report.py                          # Pretty-prints and saves a JSON + Markdown report.
 ├── tests/                                 # Pytest suite for repo_translator (agent, CLI, providers, offline mode)
@@ -105,8 +110,9 @@ langshift/
 │   ├── helpers.py                         # Shared provider doubles.
 │   ├── test_agent.py                      # Tests for repo_translator.agent
 │   ├── test_cli.py                        # Unit tests for repo_translator.cli.
-│   ├── test_cpp_offline.py                # Unit tests for C++ → Python offline transformer.
+│   ├── test_cpp_offline.py                # Behaviour tests for the C++ → Python offline transformer.
 │   ├── test_cpp_test_runner.py            # Unit tests for the C++ test runner module.
+│   ├── test_diagram.py                    # Tests for repo_translator.diagram
 │   ├── test_external_chat.py              # Tests for repo_translator.providers.external_chat
 │   ├── test_integration.py                # Integration tests for the CLI entry point (repo_translator.cli).
 │   ├── test_manifest.py                   # Tests for repo_translator.manifest
@@ -117,6 +123,7 @@ langshift/
 │   ├── test_retry.py                      # Rate-limit detection, retry-after parsing, backoff logic.
 │   └── test_webui.py                      # Tests for repo_translator.webui (jobs.py + main.py).
 ├── .ai                                    # Ogen-ai submodule — the shared source of rules, skills and the ai-sync…
+├── .ai-sync-state.json                    # Which generated files ai-sync owns, so a re-run never overwrites a…
 ├── .gitignore
 ├── .gitmodules
 ├── AGENTS.md                              # The compiled coding rules every AI assistant reads — generated, do not…
